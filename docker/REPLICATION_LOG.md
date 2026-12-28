@@ -132,7 +132,7 @@ agree. A few scenes raise the mean: 12 successful scenes by default, and 2 with 
 | Default | 0.940 (141) | 0.379 | 0.345 (0.947, 142 successes) |
 | `--trans_init` | 0.993 (149) | 0.195 | **0.140** |
 
-The failed scenes are also the same. The 3 bundled scenes by default: 0.214, 4.982 and 0.173 m. The RMSE is computed by
+There are again 9 failures by default, and only scene-1068 with `--trans_init`. The 3 bundled scenes by default: 0.214, 4.982 and 0.173 m. The RMSE is computed by
 `evo` itself on all 150 scenes, without scale (`-a`, as in the README) and with scale (`-as`); 0.1403 m before rounding.
 
 **Alignment with scale.** We looked for a reading of the metric that gives 0.140 m. With the `--trans_init` trajectories
@@ -161,10 +161,9 @@ the way to switch the filter off is our choice). The reading counts as confirmed
 scene, and the RMSE with scale is within 0.02 m of 0.173 and closer than without scale. Result with scale (also for the
 success): 0.980 (147) and 0.185 m, so confirmed, but not equal to the last digit. Without scale: 0.973 (146) and 0.216 m.
 
-
 **The first motion.** By default the first motion is guessed as 0.5 m. In 40 of the 150 scenes the first estimated step is
 wrong by more than 1 m, always too short; in these scenes the car moves 2 m or more in the first 0.5 s. 8 of the 9 failures
-are among them (the other is scene-1068). The mean of the 109 other successes is 0.166 m. We noticed this after the runs.
+are among them (the other is scene-1068). The 109 successes with a correct first step have a mean of 0.166 m. We noticed this after the runs.
 
 **A start without ground truth** (extra, our own idea, fixed before its run). The coarse registration of the first two frames
 is tried from 0, 1, ..., 10 m forward, and the best fitness is taken (`VARIANT=search`). On all 150 scenes: Success Ratio
@@ -184,9 +183,15 @@ the text of the paper before running them, on every fifth scene, with `--trans_i
 
 `--threshold 0.5` on all 150 scenes: 0.993 (149), 0.170 m, with scale 0.127 m. It is better than the released value in 105
 of the 149 common successes and worse in 44. The formula of the paper was not run on all scenes: once the released settings
-gave 0.140 m with scale, it was no longer needed to explain Table I. Scene-0797 failed there.
+gave 0.140 m with scale, it was no longer needed to explain Table I. Scene-0797 failed there. For the same reason we
+dropped a planned combination of the start search with `--threshold 0.5`.
 
 **Changed files.** `evaluate.py` prints each criterion, checks the RMSE for 150 scenes, and adds the values with scale.
 `run_scenes.py` and `run_one.py` have the variants above; untested switches for other filters were removed.
 
-**Final test**, from a fresh clone of this branch: PENDING
+**Final test**, from a fresh clone of this branch: image built, 1.17 GB. The default demo
+(3 scenes) took 3 minutes and ended with `PASS`: 0.214, 4.982 and 0.173 m, so scene-0268 is just below the limit of 5 m.
+For the 150 scenes we did not compute the trajectories again; the evaluation of the stored ones prints the values above
+and ends with `FAIL`, by default (Success Ratio and RMSE) and with `--trans_init` (RMSE without scale). The variants
+`search`, `init` and `init_nopfilter` give identical trajectory files on the 3 sample scenes, and `init_paperp` on one
+scene of the subset, compared with the runs above.
