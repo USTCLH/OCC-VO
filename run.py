@@ -86,10 +86,22 @@ def points2pcd(pcd, path):
     handle.close()
 
 
+def str2bool(v):
+    if isinstance(v, bool):
+        return v
+    s = str(v).strip().lower()
+    if s in ("yes", "true", "t", "y", "1"):
+        return True
+    if s in ("no", "false", "f", "n", "0", ""):
+        return False
+    raise argparse.ArgumentTypeError(f"Boolean value expected, got '{v}'")
+
+
 if __name__ == '__main__':   
     parser = argparse.ArgumentParser()
     parser.add_argument("--input", required=True, type=str, help="path to input directory")
-    parser.add_argument("--trans_init", default=None, type=str, help="path to trajectory groundtruth file (Kitti format) to get trans_init. Not required, but make it better.")
+    parser.add_argument("--trans_init", default=None, type=str, help="path to trajectory groundtruth file (Kitti format) to get trans_init (used in Table I of the paper)")
+    parser.add_argument("--init_dist", default=None, type=float, help="fixed initial forward translation in meters when --trans_init is omitted (e.g., 0.5). If omitted, performs a GT-free coarse GICP search over 0..10 m on the first frame")
     parser.add_argument("--output_traj", default=None, type=str, help="path to trajectory output directory")
     parser.add_argument("--output_map", default=None, type=str, help="path to map output directory. Prioritize outputting the presentation map")
 
@@ -102,21 +114,26 @@ if __name__ == '__main__':
     # parser.add_argument("--window_size", default=5, type=int, help="slide window param, each window contain n frames")
     # parser.add_argument("--window_gap", default=3, type=int, help="slide window param, each window gap n frames")
 
-    parser.add_argument("--pres_map", default=True, type=bool, help="generate a denser presentation map. Set false to run faster")
-    parser.add_argument("--pres_z0", default=True, type=bool, help="set the z dimension of the presentation map's poses to 0")
+    parser.add_argument("--pres_map", default=True, type=str2bool, help="generate a denser presentation map. Set False to run faster")
+    parser.add_argument("--pres_z0", default=True, type=str2bool, help="set the z dimension of the presentation map's poses to 0")
     # parser.add_argument("--visual", default=False, type=bool, help="draw the generated map")
     args = parser.parse_args()
 
     pose_init = np.identity(4)
     trans_init = np.identity(4)
+    search_init = False
 
     if args.trans_init is not None:
         # use the first two frames gt to get trans_init in front
         trans_init = get_trans_init(args.trans_init)
         trans_init_x = np.linalg.norm(trans_init[0:3, 3])
         trans_init[0, 3] = trans_init_x
+    elif args.init_dist is not None:
+        # use a fixed forward distance as init (e.g. 0.5 m)
+        trans_init[0, 3] = args.init_dist
     else:
-        # use 0.5 meters in front as init
+        # GT-free first-frame search over 0..10 m forward motion (adapted from PR #8)
+        search_init = True
         trans_init[0, 3] = 0.5
 
     basename = os.path.basename(args.input)
@@ -133,7 +150,7 @@ if __name__ == '__main__':
         target = np.load(os.path.join(args.input, file_list[i]))
 
         if i == 0:
-            pmap = OCC_VO(args, target, trans_init, pose_init, dynamic_label, colors_map)
+            pmap = OCC_VO(args, target, trans_init, pose_init, dynamic_label, colors_map, search_init=search_init)
         else:
             pmap.registration_icp(target)
 

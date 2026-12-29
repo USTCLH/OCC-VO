@@ -4,7 +4,7 @@ import numpy as np
 import open3d as o3d
 
 class OCC_VO():
-    def __init__(self, args, pcd, trans_init, pose_init, dynamic_label, colors_map=None):
+    def __init__(self, args, pcd, trans_init, pose_init, dynamic_label, colors_map=None, search_init=False):
         self.trans = trans_init
         self.pose  = pose_init
 
@@ -16,8 +16,10 @@ class OCC_VO():
         self.round_new      = args.round_new
         self.observed_times = args.observed_times
 
-        self.pres_map = args.pres_map
-        self.pres_z0  = args.pres_z0
+        self.pres_map    = args.pres_map
+        self.pres_z0     = args.pres_z0
+        self.search_init = search_init
+        self._first_step = True
 
         pcd = self.init_map(pcd)
         o3d_pcd, pcd_lro = self.convert_o3d(pcd)
@@ -42,7 +44,7 @@ class OCC_VO():
         return pcd
 
     def select_by_label(self, pcd, label_list):
-        mask = np.zeros(pcd.shape[0], dtype=np.bool)
+        mask = np.zeros(pcd.shape[0], dtype=bool)
         for label in label_list:
             mask = np.logical_or(mask, pcd[:, 3] == label)
 
@@ -176,6 +178,25 @@ class OCC_VO():
 
         return pcd
 
+    def search_init_trans(self, target_o3d, source_o3d, match_distance_coarse=1, max_distance=10):
+        """Estimate initial forward motion without ground truth via coarse GICP grid search.
+
+        Adapted from the search_start strategy proposed by Enric Cervera /
+        OpenSourceRoboticsRepos in PR #8.
+        """
+        reg = o3d.pipelines.registration
+        best = None
+        for metres in range(max_distance + 1):
+            start = np.eye(4)
+            start[0, 3] = float(metres)
+            result = reg.registration_generalized_icp(
+                target_o3d, source_o3d, match_distance_coarse, start,
+                reg.TransformationEstimationForGeneralizedICP(0.001))
+            key = (result.fitness, -result.inlier_rmse)
+            if best is None or key > best[0]:
+                best = (key, start)
+        return best[1]
+
     # registration module
     def registration_icp(self, target, match_distance_coarse = 1, match_distance_fine = 0.4):
         # we use six dimensions to maintain point data: x y z label round observe
@@ -190,6 +211,10 @@ class OCC_VO():
             target_o3d_z0 = copy.deepcopy(target_o3d)
         target_o3d.estimate_normals()
         target_o3d.transform(self.pose)
+
+        if self.search_init and self._first_step:
+            self.trans = self.search_init_trans(target_o3d, source_o3d, match_distance_coarse)
+        self._first_step = False
 
         # coarse registration, we rewrite this o3d function to implement Semantic Label Filter
         self.reg_p2l = o3d.pipelines.registration.registration_generalized_icp(
