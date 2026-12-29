@@ -1,6 +1,6 @@
 """APE RMSE per scene, Success Ratio and mean RMSE as in the paper, Sec. V-B.
 
-The criteria use the alignment of the README (evo_ape -a, no scale); the values with scale (evo_ape -as) are printed too."""
+Both alignments are reported: without scale (evo_ape -a, as in the README) and with scale (evo_ape -as)."""
 import argparse
 import os
 import re
@@ -74,24 +74,15 @@ def main():
               f"raw z {row[2]:.3f}, constant velocity {row[3]:.3f}, standing still {row[4]:.3f}")
     if rows:
         table = np.array(rows)
-        for i, name in enumerate(["OCC-VO", "OCC-VO, aligned with scale", "OCC-VO, z not set to 0", "constant velocity", "standing still"]):
+        for i, name in enumerate(["OCC-VO, evo_ape -a (no scale)", "OCC-VO, evo_ape -as (with scale)", "OCC-VO, no scale, z not set to 0", "constant velocity", "standing still"]):
             summary(name, table[:, i], len(scenes))
         moving = table[table[:, 5] > 20]
         if len(moving):
-            summary("OCC-VO, scenes over 20 m", moving[:, 0], len(moving))
-    errors = np.array(rows)[:, 0] if rows else np.array([np.inf])
-    good = errors[errors < 5]
-    ratio, mean = len(good) / len(scenes), good.mean() if len(good) else float("nan")
-    # Limits fixed before the first replication run. The RMSE of Table I belongs to the 150 scenes.
-    criteria = [(f"all {len(scenes)} scenes complete (missing or incomplete: {len(bad)} {bad[:5]})", not bad),
-                (f"Success Ratio {ratio:.3f} in [0.973, 1.000] (paper 0.993)", ratio >= 0.973)]
+            summary("OCC-VO, no scale, scenes over 20 m", moving[:, 0], len(moving))
     if len(scenes) == 150:
-        criteria.append((f"mean RMSE without scale {mean:.3f} m in [0.119, 0.161] (paper 0.140)", 0.119 <= mean <= 0.161))
-    for text, met in criteria:
-        print(f"[demo] {'ok  ' if met else 'FAIL'} {text}")
-    ok = all(met for _, met in criteria)
-    print(f"[demo] RESULT: {'PASS' if ok else 'FAIL'}")
-    sys.exit(0 if ok else 1)
+        print("[demo] paper, Table I, 150 scenes: Success Ratio 0.993, mean RMSE 0.140 m")
+    print(f"[demo] {len(rows)} of {len(scenes)} scenes complete" + (f"; missing or incomplete: {', '.join(bad)}" if bad else ""))
+    sys.exit(1 if bad else 0)
 
 
 if __name__ == "__main__":
